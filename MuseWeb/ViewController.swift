@@ -69,6 +69,25 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate
         return internalHostSuffixes.contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
+    // 下载类链接 WKWebView 显示不了，硬加载只会弹「帧框加载已中断」，
+    // 一律跳 Safari 打开（Safari 会走系统下载）。普通 muse.ai 页面不受影响。
+    private let downloadExtensions: Set<String> = [
+        "ipa", "zip", "apk", "dmg", "pkg", "exe", "msi",
+        "tar", "gz", "tgz", "bz2", "xz", "7z", "rar",
+        "hmod", "jar", "mcpack", "mcaddon", "mcworld",
+        "bin", "deb", "rpm", "iso", "img"
+    ]
+
+    private func isDownload(_ url: URL) -> Bool {
+        // Muse 文件存储直链：muse.ai/files/... 一律是文件下载
+        if let host = url.host?.lowercased(),
+           host == "muse.ai" || host.hasSuffix(".muse.ai"),
+           url.path.hasPrefix("/files/") {
+            return true
+        }
+        return downloadExtensions.contains(url.pathExtension.lowercased())
+    }
+
     // MARK: - WKNavigationDelegate
 
     func webView(
@@ -86,6 +105,12 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate
             decisionHandler(.cancel)
             return
         }
+        // 下载类链接（含 muse.ai/files/ 直链）跳 Safari，不在壳内加载
+        if isDownload(url) || navigationAction.shouldPerformDownload {
+            UIApplication.shared.open(url)
+            decisionHandler(.cancel)
+            return
+        }
         // 用户点开的外站链接跳 Safari；页面自身跳转（登录重定向等）留在壳内
         if navigationAction.navigationType == .linkActivated, !isInternal(url) {
             UIApplication.shared.open(url)
@@ -95,7 +120,36 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate
         decisionHandler(.allow)
     }
 
+    // 兜底：响应是 WKWebView 显示不了的类型（附件下载等），跳 Safari
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse,
+        decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+    ) {
+        if !navigationResponse.canShowMIMEType, let url = navigationResponse.response.url {
+            UIApplication.shared.open(url)
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
+    // 取消类错误静默忽略，不弹「加载失败」：
+    // NSURLErrorCancelled (-999，跳 Safari/快速连点/重定向取消) 与
+    // WebKitErrorDomain 102（帧框加载已中断）。真失败才提示重试。
+    private func isCancelledError(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
+            return true
+        }
+        if nsError.domain == "WebKitErrorDomain", nsError.code == 102 {
+            return true
+        }
+        return false
+    }
+
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if isCancelledError(error) { return }
         showLoadError(error)
     }
 
@@ -104,12 +158,12 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate
         didFailProvisionalNavigation navigation: WKNavigation!,
         withError error: Error
     ) {
-        // 取消类错误（跳 Safari、快速连点）不弹窗
-        if (error as NSError).code == NSURLErrorCancelled { return }
+        if isCancelledError(error) { return }
         showLoadError(error)
     }
 
     private func showLoadError(_ error: Error) {
+        if presentedViewController != nil { return }
         let alert = UIAlertController(
             title: "加载失败",
             message: error.localizedDescription,
@@ -137,7 +191,9 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
         if let url = navigationAction.request.url {
-            if isInternal(url) {
+            if isDownload(url) || navigationAction.shouldPerformDownload {
+                UIApplication.shared.open(url)
+            } else if isInternal(url) {
                 webView.load(URLRequest(url: url))
             } else {
                 UIApplication.shared.open(url)
