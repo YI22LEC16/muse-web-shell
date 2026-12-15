@@ -158,12 +158,53 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate
         return (maxVH - h) > 120;
       }
 
+      // 输入框贴键盘：底栏藏了，但输入框容器仍带着给底栏留的
+      // 底部偏移，键盘和输入框之间留一条空白。打字时量出空白高度，
+      // 把输入框容器整体下移贴到键盘上方；关键盘恢复原位。
+      var shiftedEl = null;
+      function restoreInput() {
+        if (shiftedEl) {
+          shiftedEl.style.transform = shiftedEl.getAttribute('data-lec-orig-transform') || '';
+          shiftedEl.removeAttribute('data-lec-orig-transform');
+          shiftedEl = null;
+        }
+      }
+      function shiftInputToKeyboard() {
+        var ae = document.activeElement;
+        if (!isEditable(ae) || !window.visualViewport) return;
+        if (shiftedEl && document.contains(shiftedEl)) return; // 已下移，不重复量
+        // 找输入框容器：向上找含输入框、够宽、不太高、不含底栏的最外层
+        var vw = window.innerWidth, container = null, el = ae;
+        for (var i = 0; i < 10 && el && el !== document.body; i++) {
+          el = el.parentElement;
+          if (!el) break;
+          var r = el.getBoundingClientRect();
+          if (r.width >= vw * 0.8 && r.height >= 40 && r.height <= 200 &&
+              !el.querySelector('[data-lec-bottom-nav="1"]')) {
+            container = el;
+          }
+        }
+        if (!container) return;
+        var visibleBottom = window.visualViewport.offsetTop +
+                            window.visualViewport.height;
+        var rect = container.getBoundingClientRect();
+        var gap = visibleBottom - rect.bottom;
+        if (gap <= 12 || gap > 140) return; // 没空白或量错了就不动
+        container.setAttribute('data-lec-orig-transform',
+                               container.style.transform || '');
+        container.style.transform = 'translateY(' + Math.round(gap - 8) + 'px)';
+        shiftedEl = container;
+      }
+
       function update() {
         // 先切换显隐再标记，标记出错也不能挡住底栏恢复
         var typing = isEditable(document.activeElement) && keyboardOpen();
         document.documentElement.classList.toggle('lec-kb', typing);
         try { markBottomNav(); } catch (e) {}
         try { markGift(); } catch (e) {}
+        try {
+          if (typing) shiftInputToKeyboard(); else restoreInput();
+        } catch (e) {}
       }
 
       document.addEventListener('focusin', function () {
@@ -172,6 +213,7 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate
       document.addEventListener('focusout', function () {
         // 失焦立即恢复，不等键盘动画；稍后再复查一次
         document.documentElement.classList.remove('lec-kb');
+        try { restoreInput(); } catch (e) {}
         setTimeout(update, 120);
       }, true);
       if (window.visualViewport) {
