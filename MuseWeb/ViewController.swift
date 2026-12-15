@@ -1,6 +1,12 @@
 import UIKit
 import WebKit
 
+// 去掉键盘上方附件栏（上下箭头+对勾）：iOS 13+ 子类化 WKWebView
+// 重写 inputAccessoryView 返回 nil 即可，无需 swizzle 私有类。
+final class NoAccessoryWebView: WKWebView {
+    override var inputAccessoryView: UIView? { nil }
+}
+
 final class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     private let homeURL = URL(string: "https://muse.ai")!
     private var webView: WKWebView!
@@ -28,7 +34,7 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
 
-        webView = WKWebView(frame: .zero, configuration: configuration)
+        webView = NoAccessoryWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.scrollView.contentInsetAdjustmentBehavior = .never
