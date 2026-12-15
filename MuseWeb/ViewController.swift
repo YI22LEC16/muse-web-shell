@@ -145,18 +145,44 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate
         }
       }
 
-      function update() {
-        markBottomNav();
-        markGift();
-        var typing = isEditable(document.activeElement);
-        document.documentElement.classList.toggle('lec-kb', typing);
+      // 底栏恢复 bug：划掉/收起键盘时输入框常常仍保持聚焦
+      // （activeElement 还是 textarea），只看失焦永远不恢复。
+      // 改看键盘是否真的弹出：visualViewport 高度比全高矮 120pt 以上
+      // 才算键盘开着；高度恢复即强制去掉 lec-kb，底栏回来。
+      var maxVH = Math.max(window.innerHeight,
+        window.visualViewport ? window.visualViewport.height : 0);
+      function keyboardOpen() {
+        if (!window.visualViewport) return isEditable(document.activeElement);
+        var h = window.visualViewport.height;
+        if (h > maxVH) maxVH = h;
+        return (maxVH - h) > 120;
       }
 
-      document.addEventListener('focusin', function () { setTimeout(update, 50); }, true);
-      document.addEventListener('focusout', function () { setTimeout(update, 120); }, true);
-      if (window.visualViewport) {
-        window.visualViewport.addEventListener('resize', function () { setTimeout(update, 50); });
+      function update() {
+        // 先切换显隐再标记，标记出错也不能挡住底栏恢复
+        var typing = isEditable(document.activeElement) && keyboardOpen();
+        document.documentElement.classList.toggle('lec-kb', typing);
+        try { markBottomNav(); } catch (e) {}
+        try { markGift(); } catch (e) {}
       }
+
+      document.addEventListener('focusin', function () {
+        setTimeout(update, 50); setTimeout(update, 350);
+      }, true);
+      document.addEventListener('focusout', function () {
+        // 失焦立即恢复，不等键盘动画；稍后再复查一次
+        document.documentElement.classList.remove('lec-kb');
+        setTimeout(update, 120);
+      }, true);
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', function () {
+          update(); setTimeout(update, 150);
+        });
+      }
+      window.addEventListener('resize', function () { update(); });
+      window.addEventListener('orientationchange', function () {
+        maxVH = 0; setTimeout(update, 300);
+      });
       // SPA 重渲染后新出现的标签栏也要能被标记
       var observer = new MutationObserver(function () {
         markGift();
