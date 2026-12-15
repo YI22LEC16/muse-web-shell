@@ -33,6 +33,15 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
+        // 打字时只看输入框：输入框聚焦（键盘弹出）时隐藏网页底部标签栏，
+        // 失焦恢复。脚本只藏「贴底、够宽、含多个可点项、且不含输入框」的
+        // 容器，输入框所在容器被排除，不会误藏。
+        let hideBottomNavScript = WKUserScript(
+            source: Self.hideBottomNavJS,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true
+        )
+        configuration.userContentController.addUserScript(hideBottomNavScript)
 
         webView = NoAccessoryWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
@@ -69,6 +78,68 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate
 
         webView.load(URLRequest(url: homeURL))
     }
+
+    // 注入脚本：聚焦编辑框时给 html 加 lec-kb 类并标记底部导航，
+    // CSS 只在 lec-kb 时隐藏被标记元素；失焦去掉类即恢复。
+    private static let hideBottomNavJS = #"""
+    (function () {
+      if (window.__lecKbNav) return;
+      window.__lecKbNav = true;
+
+      var style = document.createElement('style');
+      style.textContent =
+        'html.lec-kb [data-lec-bottom-nav="1"]{display:none !important;}';
+      (document.head || document.documentElement).appendChild(style);
+
+      function isEditable(el) {
+        if (!el) return false;
+        var tag = (el.tagName || '').toLowerCase();
+        return tag === 'textarea' || tag === 'input' ||
+               el.isContentEditable === true ||
+               el.getAttribute && el.getAttribute('role') === 'textbox';
+      }
+
+      function markBottomNav() {
+        var vh = window.innerHeight, vw = window.innerWidth;
+        var nodes = document.querySelectorAll('nav, [role="navigation"], div, footer');
+        for (var i = 0; i < nodes.length; i++) {
+          var el = nodes[i];
+          if (el.getAttribute('data-lec-bottom-nav') === '1') continue;
+          // 含输入框的容器（输入区）绝不藏
+          if (el.querySelector('textarea, input, [contenteditable="true"], [role="textbox"]')) continue;
+          var r = el.getBoundingClientRect();
+          if (r.height < 36 || r.height > 110) continue;
+          if (r.width < vw * 0.8) continue;
+          // 贴近视口底部（键盘弹出时布局视口收缩，标签栏仍贴底）
+          if (r.bottom < vh - 160 || r.bottom > vh + 4) continue;
+          var clickables = el.querySelectorAll('a, button, [role="button"], [role="tab"]');
+          if (clickables.length < 3) continue;
+          // 只标记最内层符合条件的，避免藏掉整页容器
+          var hasMarkedChild = el.querySelector('[data-lec-bottom-nav="1"]');
+          if (hasMarkedChild) continue;
+          el.setAttribute('data-lec-bottom-nav', '1');
+        }
+      }
+
+      function update() {
+        markBottomNav();
+        var typing = isEditable(document.activeElement);
+        document.documentElement.classList.toggle('lec-kb', typing);
+      }
+
+      document.addEventListener('focusin', function () { setTimeout(update, 50); }, true);
+      document.addEventListener('focusout', function () { setTimeout(update, 120); }, true);
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', function () { setTimeout(update, 50); });
+      }
+      // SPA 重渲染后新出现的标签栏也要能被标记
+      var observer = new MutationObserver(function () {
+        if (document.documentElement.classList.contains('lec-kb')) markBottomNav();
+      });
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+      markBottomNav();
+    })();
+    """#
 
     private func isInternal(_ url: URL) -> Bool {
         guard let host = url.host?.lowercased() else { return false }
