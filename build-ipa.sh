@@ -47,6 +47,20 @@ if [ -f "$OUT_DIR/partial-info.plist" ]; then
 fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE_ID" "$APP_DIR/Info.plist"
 
+# 兜底：直接把奶龙图标 PNG 塞进 .app 并写 CFBundleIcons，确保图标资产在包内
+cp "$ICON_PNG" "$APP_DIR/AppIcon1024.png"
+cp "$ICON_PNG" "$APP_DIR/AppIcon60x60@2x.png"
+cp "$ICON_PNG" "$APP_DIR/AppIcon60x60@3x.png"
+/usr/libexec/PlistBuddy -c "Delete :CFBundleIcons" "$APP_DIR/Info.plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :CFBundleIcons dict" "$APP_DIR/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleIcons:CFBundlePrimaryIcon dict" "$APP_DIR/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles array" "$APP_DIR/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles:0 string AppIcon60x60" "$APP_DIR/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName string AppIcon" "$APP_DIR/Info.plist"
+# 验证图标资产存在，缺失直接失败不产出空白图标包
+test -f "$APP_DIR/AppIcon1024.png"
+ls -lh "$APP_DIR"
+
 # ad-hoc 签名占位，侧载工具安装时会用个人证书重签
 codesign --force --sign - "$APP_DIR" || true
 
