@@ -61,7 +61,7 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate
         view.addSubview(progressView)
 
         NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: -18), // 网页自身有顶部内边距，往上顶18pt使顶栏紧贴灵动岛下方且中间头像不被挡
+            webView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: -14), // 网页自身有顶部内边距，往上顶14pt使顶栏紧贴灵动岛下方且中间头像不被挡
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             webView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
@@ -88,7 +88,8 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate
 
       var style = document.createElement('style');
       style.textContent =
-        'html.lec-kb [data-lec-bottom-nav="1"]{display:none !important;}';
+        'html.lec-kb [data-lec-bottom-nav="1"]{display:none !important;}' +
+        '[data-lec-gift="1"]{display:none !important;}';
       (document.head || document.documentElement).appendChild(style);
 
       function isEditable(el) {
@@ -121,8 +122,32 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate
         }
       }
 
+      // 右上角礼物/邀请按钮：优先按无障碍标签匹配，
+      // 兜底按位置（右上角小圆形图标按钮）匹配，避免误藏其他按钮
+      function markGift() {
+        var vw = window.innerWidth;
+        var nodes = document.querySelectorAll('button, a, [role="button"]');
+        for (var i = 0; i < nodes.length; i++) {
+          var el = nodes[i];
+          if (el.getAttribute('data-lec-gift') === '1') continue;
+          var label = ((el.getAttribute('aria-label') || '') + ' ' +
+                       (el.getAttribute('title') || '')).toLowerCase();
+          var r = el.getBoundingClientRect();
+          var labelled = /invite|gift|refer|邀请|礼物/.test(label);
+          var topRightIcon = r.top >= 0 && r.top < 110 &&
+                             r.right > vw - 24 && r.left > vw - 96 &&
+                             r.width >= 28 && r.width <= 64 &&
+                             r.height >= 28 && r.height <= 64 &&
+                             el.querySelector('svg, img');
+          if (labelled || topRightIcon) {
+            el.setAttribute('data-lec-gift', '1');
+          }
+        }
+      }
+
       function update() {
         markBottomNav();
+        markGift();
         var typing = isEditable(document.activeElement);
         document.documentElement.classList.toggle('lec-kb', typing);
       }
@@ -134,10 +159,12 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate
       }
       // SPA 重渲染后新出现的标签栏也要能被标记
       var observer = new MutationObserver(function () {
+        markGift();
         if (document.documentElement.classList.contains('lec-kb')) markBottomNav();
       });
       observer.observe(document.documentElement, { childList: true, subtree: true });
       markBottomNav();
+      markGift();
     })();
     """#
 
