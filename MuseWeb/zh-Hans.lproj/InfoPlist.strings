@@ -1,0 +1,5 @@
+/* 简体中文本地化：让系统文件选择/权限等菜单跟随中文 */
+"CFBundleDisplayName" = "Muse";
+"NSCameraUsageDescription" = "网页版拍照上传时使用相机";
+"NSPhotoLibraryUsageDescription" = "网页版上传图片时访问相册";
+"NSMicrophoneUsageDescription" = "网页版语音输入时使用麦克风";

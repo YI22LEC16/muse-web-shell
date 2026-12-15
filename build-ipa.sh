@@ -28,6 +28,10 @@ xcrun --sdk iphoneos swiftc \
 
 cp MuseWeb/Info.plist "$APP_DIR/Info.plist"
 
+# 简体中文本地化：系统文件选择/权限菜单跟随中文
+cp -R MuseWeb/zh-Hans.lproj "$APP_DIR/zh-Hans.lproj"
+test -d "$APP_DIR/zh-Hans.lproj"
+
 # 图标以 base64 文本随源码推送，构建时还原 PNG
 ICON_PNG="MuseWeb/Assets.xcassets/AppIcon.appiconset/icon-1024.png"
 if [ ! -f "$ICON_PNG" ] && [ -f "$ICON_PNG.b64" ]; then

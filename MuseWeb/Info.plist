@@ -8,6 +8,12 @@
 	<string>MuseWeb</string>
 	<key>CFBundleIdentifier</key>
 	<string>dev.lec.museweb</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>zh-Hans</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>zh-Hans</string>
+	</array>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
